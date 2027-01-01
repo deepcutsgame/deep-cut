@@ -106,7 +106,7 @@ async function brainz(text){
   if(!res.ok)throw new Error("busy");
   const want=key(text);
   const hit=(await res.json()).artists.find(a=>[a.name,...(a.aliases||[]).map(x=>x.name)].some(x=>key(x)===want));
-  if(hit)styles[want]=styleOf(hit.tags);
+  if(hit){styles[want]=styleOf(hit.tags);depth[want]=(hit.tags||[]).length}
   return hit?hit.name:null;
 }
 // Well-known artists, grouped by style: accepted instantly
@@ -166,12 +166,45 @@ async function curate(names){
 }
 const view=document.getElementById("view"),crate=document.getElementById("crate");
 for(let k=0;k<10;k++){const r=document.createElement("i");r.style.setProperty("--i",k);crate.append(r)}
-let n=0,score=0,picks=[],ai=null;
+let tick,n=0,score=0,picks=[],ai=null;
 if(window.claude&&window.claude.use)window.claude.use("sample").then(x=>ai=x);
 function show(html){
   view.innerHTML=html;view.classList.remove("glitch");void view.offsetWidth;view.classList.add("glitch");
   const d=Math.min(9,Math.floor(score/50));
   [...crate.children].forEach((r,k)=>r.className=k===d?"on":"");
+}
+// Paste your scoreboard web app link between the quotes
+const SCORES_URL="";
+const depth={};
+const level=p=>p>=100?"💿✨ Vintage vinyl":p>=70?"💿 CD":p>=55?"📱 Dusty iPod Touch":p?"🔀 Shuffle on your phone":"⏭️ Missed";
+// Your levels for each question, then today's ranking chart
+async function report(){
+  const box=document.createElement("div");view.append(box);
+  const line=(t,tag="p")=>{const x=document.createElement(tag);x.textContent=t;box.append(x);return x};
+  let mine=[];try{mine=JSON.parse(load("dc5-levels"))||[]}catch(e){}
+  mine.forEach((p,k)=>line(`Question ${k+1}: ${level(p)}`,"div"));
+  const total=Number(load("dc5-score"))||0;
+  if(!SCORES_URL){line("Player ranking coming soon.");return}
+  const note=line("Loading today’s players…");
+  try{
+    const first=load("dc5-sent")!==String(day);
+    const res=await fetch(`${SCORES_URL}?day=${day}&score=${total}&add=${first?1:0}`);
+    const all=await res.json();
+    if(first)save("dc5-sent",day);
+    const bars=[0,0,0,0,0,0,0];
+    all.forEach(x=>bars[Math.min(6,Math.floor(x/100))]++);
+    const below=all.filter(x=>x<total).length;
+    note.textContent=all.length>1?`You beat ${Math.round(below/(all.length-1)*100)}% of today’s other players.`:"You’re the first player today!";
+    const most=Math.max(1,...bars),you=Math.min(6,Math.floor(total/100));
+    bars.forEach((c,k)=>{
+      const row=line("","div");row.style.cssText="display:flex;align-items:center;gap:8px;font-size:14px;margin:3px 0";
+      const label=document.createElement("span"),bar=document.createElement("span"),num=document.createElement("span");
+      label.textContent=k<6?`${k*100}–${k*100+99}`:"600–700";label.style.width="68px";
+      bar.style.cssText=`height:14px;border-radius:7px;width:${c/most*60}%;background:${k===you?"var(--b)":"var(--a)"}`;
+      num.textContent=c+(k===you?" ← you":"");
+      row.append(label,bar,num);
+    });
+  }catch(e){note.textContent="Couldn’t load the ranking right now."}
 }
 // $5 premium offer, shown until someone has unlocked
 function offer(){
@@ -185,6 +218,7 @@ function offer(){
 function locked(){
   show(`<h2>That’s today’s game!</h2><p>Your score: ${Number(load("dc5-score"))||0}. New questions tomorrow.</p><ul></ul>`);
   offer();
+  report();
   try{list(JSON.parse(load("dc5-picks"))||[])}catch(e){}
 }
 function start(){
@@ -197,13 +231,23 @@ function ask(){
   show(`<h2>${R[n][0]}</h2><form><input aria-label="Your answer" autocomplete="off" maxlength="60" placeholder="Type an artist"><button>Drop the needle</button></form><p id="msg">Record ${n+1} of 7</p><button type="button" id="skip">Skip</button>`);
   const f=view.querySelector("form"),i=f.querySelector("input"),msg=view.querySelector("#msg"),btn=f.querySelector("button");
   view.querySelector("#skip").onclick=()=>done(0);
+  // 25 seconds per question; pauses while an answer is being checked
+  const clock=document.createElement("p");let left=25;
+  clock.style.cssText="font-weight:700;font-size:28px;margin:0";clock.textContent="⏱ "+left;
+  f.before(clock);clearInterval(tick);
+  tick=setInterval(()=>{
+    if(!f.isConnected)return clearInterval(tick);
+    if(f.querySelector("button").disabled)return;
+    clock.textContent="⏱ "+(--left);
+    if(left<=0)done(0);
+  },1000);
   f.onsubmit=async e=>{
     e.preventDefault();
     const a=norm(i.value),round=n;
     if(!a){msg.textContent="Type an artist first.";return}
     if(picks.some(x=>norm(x)===a)){msg.textContent="You already played that one.";return}
     const t=[1,2,3].findIndex(k=>R[round][k].split(",").some(x=>key(x)===key(i.value)));
-    if(t>=0){done([40,70,100][t],i.value);return}
+    if(t>=0){done([40,55,100][t],i.value);return}
     const star=famous[key(i.value)];
     if(star){done(40,i.value);return}
     if(!ai){
@@ -211,7 +255,7 @@ function ask(){
       try{
         const name=await lookup(i.value);
         if(!f.isConnected)return;
-        if(name){done(70,i.value);return}
+        if(name){done((depth[key(i.value)]||0)<2?100:70,i.value);return}
         msg.textContent="Couldn’t find that artist. Check the spelling.";
       }catch(err){msg.textContent="The database is busy. Try again in a moment."}
       btn.disabled=false;return;
@@ -227,10 +271,13 @@ function ask(){
   };
 }
 function done(p,name){
+  clearInterval(tick);
   if(name)picks.push(name.trim());
   if(n===0){save("dc5-day",day);save("dc5-picks","[]")}
+  let past=[];try{past=n?JSON.parse(load("dc5-levels"))||[]:[]}catch(e){}
+  past.push(p);save("dc5-levels",JSON.stringify(past));
   score+=p;n++;save("dc5-score",score);
-  show(`<h2>+${p}</h2><p>${p===100?"Super deep cut!":p===70?"Nice find.":p?"A front-of-crate classic.":"Skipped."} Total: ${score}</p><button>${n<7?"Keep digging":"See what you found"}</button>`);
+  show(`<h2>${level(p)}</h2><button>${n<7?"Keep digging":"See what you found"}</button>`);
   view.querySelector("button").onclick=n<7?ask:end;
 }
 function list(items){
@@ -243,6 +290,7 @@ async function end(){
   const again=view.querySelector("button");
   if(load("dc-premium"))again.onclick=start;
   else{again.textContent="Done for today";again.onclick=locked}
+  report();
   offer();
   if(!win)return;
   const msg=view.querySelector("#msg");
