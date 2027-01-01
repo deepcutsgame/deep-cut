@@ -105,7 +105,7 @@ async function brainz(text){
   const res=await fetch("https://musicbrainz.org/ws/2/artist?fmt=json&limit=25&query="+encodeURIComponent(`artist:(${q}) OR alias:(${q})`));
   if(!res.ok)throw new Error("busy");
   const want=key(text);
-  const hit=(await res.json()).artists.find(a=>[a.name,...(a.aliases||[]).map(x=>x.name)].some(x=>key(x)===want));
+  const hit=(await res.json()).artists.find(a=>a.tags?.length&&[a.name,...(a.aliases||[]).map(x=>x.name)].some(x=>key(x)===want));
   if(hit){styles[want]=styleOf(hit.tags);depth[want]=(hit.tags||[]).length}
   return hit?hit.name:null;
 }
@@ -124,22 +124,7 @@ const STYLE={rap:/hip.?hop|rap/,rnb:/r&b|rnb|soul|funk/,country:/country|bluegra
 const famous={},styles={};
 for(const g in KNOWN)KNOWN[g].split(",").forEach(x=>famous[key(x)]=[x,g]);
 const styleOf=tags=>Object.keys(STYLE).find(g=>(tags||[]).some(t=>STYLE[g].test(t.name.toLowerCase())));
-// Backup search through Apple's public music catalog
-function apple(text){
-  return new Promise((ok,no)=>{
-    const cb="dc"+Date.now(),tag=document.createElement("script");
-    const end=()=>{clearTimeout(timer);delete window[cb];tag.remove()};
-    const timer=setTimeout(()=>{end();no()},6000);
-    window[cb]=d=>{end();const a=d.results.find(x=>key(x.artistName)===key(text));if(a)styles[key(text)]=styleOf([{name:a.primaryGenreName||""}]);ok(a?a.artistName:null)};
-    tag.onerror=()=>{end();no()};
-    tag.src="https://itunes.apple.com/search?entity=musicArtist&limit=10&callback="+cb+"&term="+encodeURIComponent(text);
-    document.head.append(tag);
-  });
-}
-async function lookup(text){
-  try{const name=await brainz(text);if(name)return name}catch(e){}
-  return apple(text);
-}
+const lookup=brainz;
 // Picks three lesser-known artists in the styles you played
 async function curate(names){
   const found=[];
@@ -176,7 +161,7 @@ function show(html){
 // Paste your scoreboard web app link between the quotes
 const SCORES_URL="";
 const depth={};
-const level=p=>p>=100?"💿✨ Vintage vinyl":p>=70?"💿 CD":p>=55?"📱 Dusty iPod Touch":p?"🔀 Shuffle on your phone":"⏭️ Missed";
+const level=p=>p>=100?"💿✨ Vintage vinyl":p>=70?"💿 CD":p>=55?"📱 Dusty iPod Touch":p?"🔀 Shuffle on your iPhone":"⏭️ Missed";
 // Your levels for each question, then today's ranking chart
 async function report(){
   const box=document.createElement("div");view.append(box);
@@ -249,8 +234,9 @@ function ask(){
     const t=[1,2,3].findIndex(k=>R[round][k].split(",").some(x=>key(x)===key(i.value)));
     if(t>=0){done([40,55,100][t],i.value);return}
     const star=famous[key(i.value)];
-    if(star){done(40,i.value);return}
+    if(star&&fits(R[round][0],i.value)){done(40,i.value);return}
     if(!ai){
+      if(!fits(R[round][0],i.value)){msg.textContent="That doesn’t fit this question. Try another.";return}
       btn.disabled=true;msg.textContent="Checking the crate…";
       try{
         const name=await lookup(i.value);
