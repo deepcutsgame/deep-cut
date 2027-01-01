@@ -46,8 +46,8 @@ const ALL=[
 "the black keys,simply red,al green,black sabbath,black eyed peas,barry white,jack white,the white stripes,deep purple,james brown,the moody blues,blue oyster cult,pinkpantheress,macy gray,conan gray,plain white ts,black veil brides,goldfrapp,yellowcard",
 "yellow days,pink sweats,black pumas,black midi,black country new road,orange juice,red house painters,silver jews,white denim,the blue nile,indigo de souza,amber mark,black flag,blue october,green house"],
 ["Name a band or artist with an animal in the name",
-"arctic monkeys,gorillaz,eagles,pitbull,snoop dogg",
-"glass animals,fleet foxes,cage the elephant,modest mouse,a flock of seagulls,counting crows,owl city,foals,tame impala,cat stevens,scorpions,animal collective,band of horses,grizzly bear,caribou,los lobos,white lion",
+"arctic monkeys,gorillaz,eagles,pitbull,snoop dogg,the beatles,def leppard,doja cat",
+"glass animals,fleet foxes,cage the elephant,modest mouse,a flock of seagulls,counting crows,owl city,foals,tame impala,cat stevens,scorpions,animal collective,band of horses,catfish and the bottlemen,the monkees,the black crowes,sheryl crow,bat for lashes,ratt,atomic kitten,the turtles,grizzly bear,caribou,los lobos,white lion",
 "wolf alice,deerhunter,minus the bear,mountain goats,wolf parade,deerhoof,frightened rabbit,fruit bats,panda bear,tigers jaw,dr dog,horse feathers,deer tick,crocodiles,penguin cafe orchestra,sparklehorse,super furry animals,elephant gym,tiger army"],
 ["Name a band or artist with a number in the name",
 "twenty one pilots,blink 182,maroon 5,21 savage,50 cent,one direction,5 seconds of summer,fifth harmony,jackson 5",
@@ -68,13 +68,19 @@ const ALL=[
 ["Name an artist with a body part in the name","radiohead,black eyed peas","talking heads,portishead,smash mouth,heart,third eye blind","hand habits,toe,broken bells"]];
 ALL[ALL.length-1][3]="hand habits,toe";
 const day=Math.floor((Date.now()-new Date().getTimezoneOffset()*6e4)/864e5);
-const R=[0,1,2,3,4].map(k=>ALL[(day*3+k)%ALL.length]);
+const LETTERS="MSBCTADLKJPRHFGNW";
+const R=[0,1,2,3,4].map(k=>ALL[(day*5+k)%ALL.length]).concat([0,1].map(k=>[`Name an artist starting with the letter ${LETTERS[(day*2+k)%LETTERS.length]}`,"","",""]));
+// Paste your $5 payment link between the quotes (an adult must own the account)
+const PAY_LINK="";
+const load=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const save=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+if(PAY_LINK&&location.search.includes("thanks=vinyl"))save("dc-premium","1");
 const POOL=["Mid-Air Thief","Ichiko Aoba","Hiatus Kaiyote","Crumb","Duster","Cleo Sol","Yussef Dayes","Arooj Aftab","Kokoroko","Sudan Archives","Nilüfer Yanya","Ginger Root"];
 const norm=s=>s.toLowerCase().replace(/&/g,"and").normalize("NFD").replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," ").trim().replace(/^the /,"");
 // Ignores "the", "and", spaces and punctuation when comparing names
 const key=s=>norm(s).split(" ").filter(w=>w!=="the"&&w!=="and").join("");
 const RULES={color:"red|orange|yellow|green|blue|purple|pink|black|white|brown|gray|grey|gold|silver|violet|indigo|amber",
-animal:"animal|ant|bat|bear|bee|bird|bull|cat|cow|crow|deer|dog|dolphin|eagle|elephant|fish|fox|frog|goat|gorilla|horse|lion|monkey|mouse|owl|panda|pig|rabbit|rat|seal|shark|sheep|snake|spider|tiger|whale|wolf|wolves|zebra",
+animal:"catfish|monkees|beatles|leppard|crowes|pitbull|kitten|puppy|butterfly|turtle|penguin|lizard|beetle|crab|hawk|duck|parrot|swan|hound|pony|moth|wasp|otter|lamb|buffalo|animal|ant|bat|bear|bee|bird|bull|cat|cow|crow|deer|dog|dolphin|eagle|elephant|fish|fox|frog|goat|gorilla|horse|lion|monkey|mouse|owl|panda|pig|rabbit|rat|seal|shark|sheep|snake|spider|tiger|whale|wolf|wolves|zebra",
 number:"one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|twenty|thirty|forty|fifty|hundred|thousand|million",
 food:"apple|banana|bean|berry|bread|cake|candy|cheese|cherry|chili|chocolate|corn|cream|egg|fruit|grape|honey|jam|lemon|mango|meat|melon|milk|noodle|orange|peach|pea|pie|pepper|pizza|plum|pumpkin|rice|salt|sugar|vanilla",
 royal:"king|queen|prince|princess|duke|duchess|lord|lady|royal|crown|emperor|empress|baron|count",
@@ -83,6 +89,8 @@ family:"mom|mother|mama|dad|father|papa|daddy|brother|sister|son|daughter|uncle|
 body:"head|eye|hand|foot|feet|toe|heart|mouth|arm|leg|bone|lip|tooth|teeth|face|ear|nose|hair|skin|brain|finger",
 place:"america|europe|asia|africa|paris|london|tokyo|boston|chicago|kansas|texas|japan|china|berlin|boston|phoenix|arizona|alabama|georgia|florida|miami|atlanta|montreal|portugal|manchester|detroit|denver|memphis|nashville|brooklyn|canada|california|havana|cairo|beirut"};
 function fits(prompt,name){
+  const letter=prompt.match(/letter (.)$/);
+  if(letter)return norm(name).startsWith(letter[1].toLowerCase());
   if(prompt.includes("one name"))return !name.trim().includes(" ");
   const k=Object.keys(RULES).find(x=>prompt.includes(x));
   if(k==="number"&&/[0-9]/.test(name))return true;
@@ -108,13 +116,20 @@ function show(html){
   const d=Math.min(9,Math.floor(score/50));
   [...crate.children].forEach((r,k)=>r.className=k===d?"on":"");
 }
+function locked(){
+  show(`<h2>That’s today’s game!</h2><p>Your score: ${Number(load("dc-score"))||0}. New questions tomorrow.</p><ul></ul>${PAY_LINK?'<p><a id="pay">Play forever for $5, paid once</a></p>':"<p>Unlimited play is coming soon.</p>"}`);
+  const a=view.querySelector("#pay");
+  if(a){a.href=PAY_LINK;a.style.color="inherit"}
+  try{list(JSON.parse(load("dc-picks"))||[])}catch(e){}
+}
 function start(){
+  if(!load("dc-premium")&&load("dc-day")===String(day))return locked();
   n=score=0;picks=[];
-  show("<p>Flip through today’s crate. Rarer artists dig you deeper. Reach 300 to unlock artist picks.</p><button>Start digging</button>");
+  show("<p>Flip through today’s crate. Rarer artists dig you deeper. Seven rounds, one free game a day. Reach 300 to unlock artist picks.</p><button>Start digging</button>");
   view.querySelector("button").onclick=ask;
 }
 function ask(){
-  show(`<h2>${R[n][0]}</h2><form><input aria-label="Your answer" autocomplete="off" maxlength="60" placeholder="Type an artist"><button>Drop the needle</button></form><p id="msg">Record ${n+1} of 5</p><button type="button" id="skip">Skip</button>`);
+  show(`<h2>${R[n][0]}</h2><form><input aria-label="Your answer" autocomplete="off" maxlength="60" placeholder="Type an artist"><button>Drop the needle</button></form><p id="msg">Record ${n+1} of 7</p><button type="button" id="skip">Skip</button>`);
   const f=view.querySelector("form"),i=f.querySelector("input"),msg=view.querySelector("#msg"),btn=f.querySelector("button");
   view.querySelector("#skip").onclick=()=>done(0);
   f.onsubmit=async e=>{
@@ -146,9 +161,10 @@ function ask(){
 }
 function done(p,name){
   if(name)picks.push(name.trim());
-  score+=p;n++;
-  show(`<h2>+${p}</h2><p>${p===100?"Super deep cut!":p===60?"Nice find.":p?"A front-of-crate classic.":"Skipped."} Total: ${score}</p><button>${n<5?"Keep digging":"See what you found"}</button>`);
-  view.querySelector("button").onclick=n<5?ask:end;
+  if(n===0){save("dc-day",day);save("dc-picks","[]")}
+  score+=p;n++;save("dc-score",score);
+  show(`<h2>+${p}</h2><p>${p===100?"Super deep cut!":p===60?"Nice find.":p?"A front-of-crate classic.":"Skipped."} Total: ${score}</p><button>${n<7?"Keep digging":"See what you found"}</button>`);
+  view.querySelector("button").onclick=n<7?ask:end;
 }
 function list(items){
   const ul=view.querySelector("ul");ul.textContent="";
@@ -156,8 +172,10 @@ function list(items){
 }
 async function end(){
   const win=score>=300;
-  show(`<h2>You scored ${score} of 500</h2><p id="msg">${win?"Finding records for you…":"Reach 300 to unlock your picks. Dig again!"}</p><ul></ul><button>Play again</button>`);
-  view.querySelector("button").onclick=start;
+  show(`<h2>You scored ${score} of 700</h2><p id="msg">${win?"Finding records for you…":"Reach 300 to unlock your picks."}</p><ul></ul><button>Play again</button>`);
+  const again=view.querySelector("button");
+  if(load("dc-premium"))again.onclick=start;
+  else{again.textContent="Done for today";again.onclick=locked}
   if(!win)return;
   const msg=view.querySelector("#msg");
   // Fallback picks are random, so players get different mixes
@@ -170,7 +188,7 @@ async function end(){
     msg.textContent="Picked from your answers:";
   }catch(err){
     if(!msg.isConnected)return;
-    list(random);msg.textContent="A random pull from the crate:";
+    list(random);save("dc-picks",JSON.stringify(random));msg.textContent="A random pull from the crate:";
   }
 }
 start();
