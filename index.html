@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Deep Cut</title>
-<meta name="claude:search" content="Deep Cut is a daily music word game with a cute record-crate look. Players name artists, dig deeper with rarer answers, and a high score unlocks artist picks.">
+<title>Vinyl Bug</title>
+<meta name="claude:search" content="Vinyl Bug is a daily music word game with a cute record-crate look. Players name artists, dig deeper with rarer answers, and a high score unlocks artist picks.">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light;--bg:#ffe3f3;--ink:#3b1763;--card:#fff;--hot:#a8209a;--on:#fff;--a:#00c2d7;--b:#ff4fa3}
@@ -34,7 +34,7 @@ ul{padding:0;list-style:none}li{background:var(--card);padding:12px;border-radiu
 </head>
 <body>
 <main>
-<h1>Deep Cut</h1>
+<h1>Vinyl Bug</h1>
 <div class="crate" id="crate" aria-hidden="true"></div>
 <div id="view" aria-live="polite"></div>
 </main>
@@ -70,11 +70,13 @@ ALL[ALL.length-1][3]="hand habits,toe";
 const day=Math.floor((Date.now()-new Date().getTimezoneOffset()*6e4)/864e5);
 const LETTERS="MSBCTADLKJPRHFGNW";
 const R=[0,1,2,3,4].map(k=>ALL[(day*5+k)%ALL.length]).concat([0,1].map(k=>[`Name an artist starting with the letter ${LETTERS[(day*2+k)%LETTERS.length]}`,"","",""]));
-// Paste your $5 payment link between the quotes (an adult must own the account)
+// Paste your $5 (one year) payment link between the quotes (an adult must own the account)
 const PAY_LINK="";
 const load=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const save=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-if(PAY_LINK&&location.search.includes("thanks=vinyl"))save("dc-premium","1");
+// A payment unlocks one year. The address is cleaned so a refresh does not add another year.
+if(PAY_LINK&&location.search.includes("thanks=vinyl")){save("dc-premium",Date.now()+365*864e5);history.replaceState(null,"",location.pathname)}
+const premium=()=>Number(load("dc-premium"))>Date.now();
 const POOL=["Mid-Air Thief","Ichiko Aoba","Hiatus Kaiyote","Crumb","Duster","Cleo Sol","Yussef Dayes","Arooj Aftab","Kokoroko","Sudan Archives","Nilüfer Yanya","Ginger Root"];
 const norm=s=>s.toLowerCase().replace(/&/g,"and").normalize("NFD").replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," ").trim().replace(/^the /,"");
 // Ignores "the", "and", spaces and punctuation when comparing names
@@ -206,11 +208,11 @@ async function report(){
     });
   }catch(e){note.textContent="Couldn’t load the ranking right now."}
 }
-// $5 premium offer, shown until someone has unlocked
+// $5 yearly premium offer, shown when someone has no active year
 function offer(){
-  if(load("dc-premium"))return;
+  if(premium())return;
   const a=document.createElement("a");
-  a.textContent=PAY_LINK?"✨ Go premium: $5 once, play forever":"✨ Premium ($5, play forever) coming soon";
+  a.textContent=PAY_LINK?"✨ Go premium: $5 for a year of unlimited plays":"✨ Premium ($5 a year) coming soon";
   if(PAY_LINK)a.href=PAY_LINK;
   a.style.cssText="display:block;margin-top:16px;padding:13px;border-radius:99px;border:3px dashed var(--ink);color:inherit;font-weight:700";
   view.append(a);
@@ -222,7 +224,7 @@ function locked(){
   try{list(JSON.parse(load("dc5-picks"))||[])}catch(e){}
 }
 function start(){
-  if(!load("dc-premium")&&load("dc5-day")===String(day))return locked();
+  if(!premium()&&load("dc5-day")===String(day))return locked();
   n=score=0;picks=[];
   show("<p>Flip through today’s crate. Rarer artists dig you deeper. Seven rounds, one free game a day. Reach 300 to unlock artist picks.</p><button>Start digging</button>");
   view.querySelector("button").onclick=ask;
@@ -289,7 +291,7 @@ async function end(){
   const win=score>=300;
   show(`<h2>You scored ${score} of 700</h2><p id="msg">${win?"Finding records for you…":"Reach 300 to unlock your picks."}</p><ul></ul><button>Play again</button>`);
   const again=view.querySelector("button");
-  if(load("dc-premium"))again.onclick=start;
+  if(premium())again.onclick=start;
   else{again.textContent="Done for today";again.onclick=locked}
   report();
   offer();
